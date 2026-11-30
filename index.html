@@ -99,9 +99,11 @@ p{margin:0}
 .chart .hit{fill:transparent;cursor:pointer}
 .sel{font-family:var(--font-mono);font-size:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 8px;border:1px solid var(--line);background:var(--surface);border-radius:8px;cursor:pointer;min-height:56px}
+.chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 0 10px;border:1px solid var(--line);background:var(--surface);border-radius:8px;cursor:pointer;min-height:68px}
 .chip .dn{font-family:var(--font-display);font-size:17px;font-weight:600;text-transform:uppercase;line-height:1.1}
 .chip .dd{font-family:var(--font-mono);font-size:12px;color:var(--ink-3)}
+.chip .tg{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.02em;color:var(--ink-3);margin-top:2px;white-space:nowrap}
+.chip[aria-pressed="true"] .tg{color:inherit;opacity:.85}
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .chip[aria-pressed="true"] .dd{color:inherit;opacity:.85}
 .chip .dot{position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--good)}
@@ -259,6 +261,12 @@ var DAYS=[
   {id:"sun",name:"Sunday",short:"Sun"}
 ];
 var JS_DAY=["sun","mon","tue","wed","thu","fri","sat"];
+var LAYOUT={
+  v1:{mon:"mon",tue:"tue",wed:"wed",thu:"thu",fri:"fri",sat:"sat",sun:"sun"},
+  v2:{mon:"sun",tue:"mon",wed:"tue",thu:"wed",fri:"fri",sat:"thu",sun:"sat"}
+};
+var CURRENT_SCHED="v2";
+var TAGS={mon:"UP A",tue:"LO A",wed:"REST",thu:"UP B",fri:"RUN",sat:"LO B",sun:"REST"};
 
 function E(id,name,target,heavy,input,risk){return {id:id,name:name,target:target,heavy:heavy,input:input||"wr",risk:risk||""};}
 var PLAN={
@@ -293,7 +301,7 @@ var PLAN={
   sat:{title:"Lower B",focus:"Hamstrings",ex:[
     E("rdl","RDL","10",true,"wr"),
     E("gob","Goblet Squat","10-12",true,"wr"),
-    E("hack","Hack Squat (gym days)","10-12",true,"wr"),
+    E("hack","Hack Squat","10-12",true,"wr"),
     E("lc","Leg Curl","12",false,"wr"),
     E("le","Leg Extension","12",false,"wr"),
     E("flr","Leg Raise","12",false,"r"),
@@ -328,13 +336,16 @@ function addDays(s,n){var d=parseISO(s);d.setDate(d.getDate()+n);return d;}
 function fmt(d){return d.toLocaleDateString("en-US",{month:"short",day:"numeric"});}
 function mondayOf(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());var g=x.getDay();x.setDate(x.getDate()-(g===0?6:g-1));return x;}
 function dayIndex(id){for(var i=0;i<DAYS.length;i++)if(DAYS[i].id===id)return i;return 0;}
-function dayDate(w,id){return addDays(w.start,dayIndex(id));}
+function layout(w){return LAYOUT[w.sched||"v1"]||LAYOUT.v1;}
+function slotOf(w,weekday){return layout(w)[weekday];}
+function weekdayOf(w,key){var L=layout(w);for(var wd in L)if(L[wd]===key)return wd;return key;}
+function dayDate(w,key){return addDays(w.start,dayIndex(weekdayOf(w,key)));}
 function todayISO(){return iso(new Date());}
 function num(v){var n=parseFloat(v);return isNaN(n)?0:n;}
 function cur(){return weeks[state.weekId];}
 function prevWeek(w){return order.map(function(id){return weeks[id];}).filter(function(x){return x.n===w.n-1;})[0];}
 function newWeekDoc(n,start,skip){
-  return {n:n,start:start,log:{},done:{},notes:{},skip:skip||{},body:{weight:"",notes:""}};
+  return {n:n,start:start,sched:CURRENT_SCHED,log:{},done:{},notes:{},skip:skip||{},body:{weight:"",notes:""}};
 }
 
 /* ---------- saving ---------- */
@@ -407,6 +418,9 @@ function weekBar(w){
     ((w.id===nxt.id&&todayISO()>iso(addDays(nxt.start,6))&&!state.confirmNew)
       ? '<div class="callout">A new week started Mon '+fmt(mondayOf(new Date()))+'.<button class="btn primary" data-a="startnext">Start Week '+(nxt.n+1)+'</button></div>'
       : '')+
+    (((w.sched||"v1")!==CURRENT_SCHED&&todayISO()>=w.start&&todayISO()<=iso(addDays(w.start,6))&&!state.confirmNew)
+      ? '<div class="callout">This week is on the old day layout.<button class="btn primary" data-a="switchlayout">Use Tue, Wed, Sat, Sun</button></div>'
+      : '')+
     '<div class="newweek">'+
     (state.confirmNew
       ? '<button class="btn primary" data-a="newweek">Yes, start Week '+(nxt.n+1)+'</button><button class="btn" data-a="cancelnew">Cancel</button>'
@@ -422,12 +436,13 @@ function tabs(){
 function dayStrip(w){
   var td=todayISO();
   return '<div class="days">'+DAYS.map(function(d){
-    var dt=dayDate(w,d.id);
+    var k=slotOf(w,d.id);
+    var dt=addDays(w.start,dayIndex(d.id));
     var isT=iso(dt)===td;
-    var done=w.done&&w.done[d.id];
-    return '<button class="chip" data-a="day" data-v="'+d.id+'" aria-pressed="'+(state.day===d.id)+'" aria-label="'+d.name+' '+fmt(dt)+'">'+
+    var done=w.done&&w.done[k];
+    return '<button class="chip" data-a="day" data-v="'+k+'" aria-pressed="'+(state.day===k)+'" aria-label="'+d.name+' '+fmt(dt)+', '+esc(PLAN[k].title)+'">'+
       (done?'<span class="dot"></span>':'')+
-      '<span class="dn">'+d.short+'</span><span class="dd">'+dt.getDate()+'</span>'+(isT?'<span class="today"></span>':'')+'</button>';
+      '<span class="dn">'+d.short+'</span><span class="dd">'+dt.getDate()+'</span><span class="tg">'+TAGS[k]+'</span>'+(isT?'<span class="today"></span>':'')+'</button>';
   }).join("")+'</div>';
 }
 function lastSummary(pw,day,ex){
@@ -490,7 +505,7 @@ function progHTML(w,day){
 }
 function trainView(w){
   var day=state.day,d=PLAN[day],dt=dayDate(w,day),pw=prevWeek(w);
-  var dn=DAYS[dayIndex(day)].name;
+  var dn=DAYS[dayIndex(weekdayOf(w,day))].name;
   var h='<div class="card day-head"><div><h2>'+esc(d.title)+'</h2><p class="meta">'+dn+', '+fmt(dt)+'. '+esc(d.focus)+'</p></div><span id="progwrap">'+progHTML(w,day)+'</span></div>';
   if(d.rest){
     h+='<div class="card"><p>No lifting today. Walk if you feel like it.</p></div>';
@@ -668,8 +683,8 @@ function pickWeek(){
   if(w){
     var inW=td>=w.start&&td<=iso(addDays(w.start,6));
     var dd="mon";
-    if(inW)dd=JS_DAY[new Date().getDay()];
-    else{for(var i=0;i<DAYS.length;i++){var id2=DAYS[i].id;if(!PLAN[id2].rest&&!(w.done&&w.done[id2])){dd=id2;break;}}}
+    if(inW)dd=slotOf(w,JS_DAY[new Date().getDay()]);
+    else{for(var i=0;i<DAYS.length;i++){var id2=slotOf(w,DAYS[i].id);if(!PLAN[id2].rest&&!(w.done&&w.done[id2])){dd=id2;break;}}}
     state.day=dd;
   }
 }
@@ -727,6 +742,7 @@ document.addEventListener("click",function(e){
       createWeek(last.n+1,iso(addDays(last.start,7)),clone(last.skip||{}));
     }
   }
+  else if(a==="switchlayout"&&w){patch(w.id,{sched:CURRENT_SCHED});state.day=slotOf(weeks[w.id],JS_DAY[new Date().getDay()]);render();}
   else if(a==="cancelnew"){clearTimeout(confirmTimer);state.confirmNew=false;render();}
   else if(a==="ptab"){state.pday=v;state.pex=PLAN[v].ex[0].id;state.pmetric="";state.psel=null;render();}
   else if(a==="pt"){state.psel=+v;render();}
