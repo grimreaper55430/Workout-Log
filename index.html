@@ -269,12 +269,18 @@ var CURRENT_SCHED="v2";
 var TAGS={mon:"UP A",tue:"LO A",wed:"REST",thu:"UP B",fri:"RUN",sat:"LO B",sun:"REST"};
 
 function E(id,name,target,heavy,input,risk){return {id:id,name:name,target:target,heavy:heavy,input:input||"wr",risk:risk||""};}
+function X(e){e.v2=true;return e;}
+function shown(w,ex){return !ex.v2||(w.sched||"v1")!=="v1";}
 var PLAN={
   mon:{title:"Upper A",focus:"Chest focus",ex:[
     E("incdb","Incline DB Press","8-10",true,"wr"),
+    X(E("ipm","Incline Press Machine","8-10",true,"wr")),
     E("row","Chest-Supported Row","8-10",true,"wr"),
+    X(E("scr","Seated Cable Row","10-12",true,"wr")),
     E("fly","DB Fly","10-12",false,"wr"),
+    X(E("pecdeck","Pec Deck","12",false,"wr")),
     E("pull","Assisted Pull-ups","8-10",true,"wr"),
+    X(E("lpd","Lat Pulldown","10-12",true,"wr")),
     E("lat","Lateral Raises","12",false,"wr"),
     E("preach","Preacher Curl","10",false,"wr","elbows")
   ]},
@@ -289,9 +295,12 @@ var PLAN={
   wed:{title:"Rest",focus:"Easy walk if you feel like it",rest:true,ex:[]},
   thu:{title:"Upper B",focus:"Back and shoulders",ex:[
     E("pull","Assisted Pull-ups","8-10",true,"wr"),
+    X(E("lpd","Lat Pulldown","10-12",true,"wr")),
     E("ohp","DB Shoulder Press","8-10",true,"wr","shoulder"),
     E("row","Chest-Supported Row","10",true,"wr"),
+    X(E("scr","Seated Cable Row","10-12",true,"wr")),
     E("inc","Incline DB Press (lighter)","10",true,"wr"),
+    X(E("ipm","Incline Press Machine","8-10",true,"wr")),
     E("rear","Rear Delt Fly","12",false,"wr"),
     E("ham","Hammer Curl","12",false,"wr","elbows"),
     E("dips","Dips","10",true,"r","elbows"),
@@ -391,6 +400,7 @@ function progress(w,day){
     return {done:done,total:total};
   }
   d.ex.forEach(function(ex){
+    if(!shown(w,ex))return;
     if(skipped(w,day,ex))return;
     for(var i=0;i<2;i++){total++;var v=log[day+"_"+ex.id+"_"+i];if(v&&(v.r||(ex.input==="wr"&&v.w)))done++;}
   });
@@ -512,7 +522,7 @@ function trainView(w){
   }else if(d.sprint){
     h+='<div class="card">'+sprintBlock(w,pw,day,d)+'</div>';
   }else{
-    h+='<div class="card">'+d.ex.map(function(ex){return exBlock(w,pw,day,ex);}).join("")+'</div>';
+    h+='<div class="card">'+d.ex.filter(function(ex){return shown(w,ex);}).map(function(ex){return exBlock(w,pw,day,ex);}).join("")+'</div>';
   }
   h+='<div class="card"><label class="field">Notes for the day'+
      '<textarea id="note-'+day+'" data-note="'+day+'" placeholder="How it felt, what hurt, what to change">'+esc((w.notes&&w.notes[day])||"")+'</textarea></label>'+
